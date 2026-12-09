@@ -180,7 +180,11 @@ jobs:
             index=(--index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match)
           fi
           uv venv --python ${{ matrix.python }} .venv-test
-          uv pip install --python .venv-test "${index[@]}" torch torchcodec pytest output/*.whl
+          # tests/test_native_build.py reads the pkg-config files with pkgconf
+          uv pip install --python .venv-test "${index[@]}" torch torchcodec pytest pkgconf output/*.whl
+      # tests/test_native_build.py builds a C program with MSVC on Windows
+      - uses: ilammy/msvc-dev-cmd@v1.13.0
+        if: runner.os == 'Windows'
       - name: Test
         run: uv run --no-project --python .venv-test pytest -v
 
@@ -221,7 +225,7 @@ jobs:
       - name: Install the wheel with TorchCodec
         run: |
           uv venv --python 3.12 .venv-test
-          uv pip install --python .venv-test --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match "torch==${{ matrix.torch }}" "torchcodec==${{ matrix.torchcodec }}" pytest output/*.whl
+          uv pip install --python .venv-test --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match "torch==${{ matrix.torch }}" "torchcodec==${{ matrix.torchcodec }}" pytest pkgconf output/*.whl
       - name: Test
         run: uv run --no-project --python .venv-test pytest -v
 

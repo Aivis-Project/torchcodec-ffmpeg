@@ -2,7 +2,13 @@
 # libraries named like lib*.so, so the versioned names on Linux
 # (libavcodec.so.62 and so on) are listed here. They are collected as binaries,
 # so that PyInstaller signs them on macOS.
+#
+# Only the shared libraries loaded at run time are collected. The headers, the
+# pkg-config files and the files the linker reads (libavcodec.so, a linker
+# script, on Linux, libavcodec.tbd on macOS and avcodec.lib on Windows) are for
+# building native code, and are left out of the app.
 
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -10,10 +16,15 @@ import PyInstaller.depend.bindepend as bindepend
 
 from torchcodec_ffmpeg import LIBRARY_DIR
 
+if sys.platform == "win32":
+    _pattern = "*.dll"
+elif sys.platform == "darwin":
+    _pattern = "*.dylib"
+else:
+    # The shared libraries are named by their SONAMEs, which have a version
+    _pattern = "*.so.*"
 binaries = [
-    (str(path), "torchcodec_ffmpeg/lib")
-    for path in sorted(LIBRARY_DIR.iterdir())
-    if path.is_file()
+    (str(path), "torchcodec_ffmpeg/lib") for path in sorted(LIBRARY_DIR.glob(_pattern))
 ]
 
 # PyInstaller resolves the libraries a binary depends on by looking where the

@@ -59,7 +59,8 @@ Apps frozen with [PyInstaller](https://pyinstaller.org/) work without any option
 The wheel ships PyInstaller hooks for itself and for TorchCodec:
 
 - **The bundled FFmpeg and libheif** are collected as is.  
-  PyInstaller alone misses them on Linux, because it only picks up shared libraries named like `lib*.so` and these are named `libavcodec.so.62` and so on.
+  PyInstaller alone misses them on Linux, because it only picks up shared libraries named like `lib*.so` and these are named `libavcodec.so.62` and so on.  
+  Only the shared libraries are collected, and the files for [building native code](#building-native-code-against-the-bundled-ffmpeg) are left out of the app.
 - **TorchCodec** is collected with only the libraries that work with the bundled FFmpeg.  
   PyInstaller alone does not collect TorchCodec's libraries at all.  
   Collecting all of them would also be wrong: TorchCodec ships a set of libraries for each FFmpeg major version, and PyInstaller would bundle whatever FFmpeg it finds on the build machine for each of them.
@@ -70,6 +71,43 @@ The wheel ships PyInstaller hooks for itself and for TorchCodec:
 The libraries are collected as binaries, so on macOS PyInstaller signs them along with the rest of the app, with the identity given by `--codesign-identity` for apps that are notarized.
 
 Hooks shipped by a package take priority over those of [pyinstaller-hooks-contrib](https://github.com/pyinstaller/pyinstaller-hooks-contrib), so the TorchCodec hook stays in effect even if pyinstaller-hooks-contrib adds one.
+
+## Building native code against the bundled FFmpeg
+
+The wheel also contains what a C or C++ extension needs to use the bundled FFmpeg and libheif, the same libraries TorchCodec uses, instead of bringing another copy of FFmpeg:
+
+- **The headers**, in `torchcodec_ffmpeg.get_include_dir()`: `libavcodec/avcodec.h`, `libheif/heif.h` and so on.
+- **The libraries**, in `torchcodec_ffmpeg.get_library_dir()`, which the linker finds by name: `-lavcodec` on Linux and macOS, and on Windows `avcodec.lib` with MSVC or `-lavcodec` with MinGW.
+- **pkg-config files**, in `torchcodec_ffmpeg.get_pkgconfig_dir()`, for pkg-config and the build systems that use it, such as Meson and CMake.
+
+```python
+import torchcodec_ffmpeg
+
+torchcodec_ffmpeg.get_include_dir()  # .../site-packages/torchcodec_ffmpeg/include
+torchcodec_ffmpeg.get_library_dir()  # .../site-packages/torchcodec_ffmpeg/lib
+torchcodec_ffmpeg.get_pkgconfig_dir()  # .../site-packages/torchcodec_ffmpeg/lib/pkgconfig
+```
+
+For example, with pkg-config:
+
+```bash
+export PKG_CONFIG_PATH="$(python -c 'import torchcodec_ffmpeg; print(torchcodec_ffmpeg.get_pkgconfig_dir())')"
+pkg-config --cflags --libs libavformat libavcodec libavutil
+```
+
+Meson's `dependency('libavcodec')` and CMake's `pkg_check_modules()` then find the bundled libraries as well.  
+The pkg-config files refer to their own directory, so they work wherever the wheel is installed.  
+They describe the libraries as the shared libraries they are, without the libraries FFmpeg itself is built with, which native code cannot link against.
+
+A wheel cannot hold symbolic links, so the names the linker looks for are small files next to the libraries:
+
+- On Linux, `libavcodec.so` is a linker script that names `libavcodec.so.62`.
+- On macOS, `libavcodec.tbd` is a text-based stub of `libavcodec.62.dylib`.
+- On Windows, `avcodec.lib` is the import library of `avcodec-62.dll`.
+
+A binary linked this way loads the libraries by the names TorchCodec does: `libavcodec.so.62`, `@rpath/libavcodec.62.dylib` and `avcodec-62.dll`.  
+**Call `torchcodec_ffmpeg.install()` before importing an extension module built against them**, as for TorchCodec, and the operating system resolves those names to the bundled libraries.  
+FFmpeg keeps its ABI within a major version, so the extension keeps working with later releases of torchcodec-ffmpeg 8.x.
 
 ## Compatibility
 
@@ -208,7 +246,7 @@ The 10-bit and 12-bit libraries that upstream links in would more than triple it
   If a library imports TorchCodec first, TorchCodec loads whatever FFmpeg it finds, or fails as before.
 - If another FFmpeg with the same library names is already loaded into the process (for example by an extension linked against the system FFmpeg) before `install()` runs, the operating system may keep using it.  
   Wheels that bundle renamed copies of FFmpeg, such as PyAV's, are not affected.
-- The wheel adds about 22 MB to download (about 56 MB installed on Linux x86_64).  
+- The wheel adds about 23 MB to download (about 57 MB installed on Linux x86_64).  
   If PyAV is installed too, the environment holds two copies of FFmpeg.
 - Only FFmpeg 8.x is provided, so features that only FFmpeg 9 has are not available.
 
@@ -235,13 +273,15 @@ The main differences are:
 `scripts/build-ffmpeg.py` builds FFmpeg and `setup.py` builds the wheel around it, both run by cibuildwheel in CI (`.github/workflows/build-ffmpeg.yml`).  
 CI then tests the wheel with the latest TorchCodec on every platform and Python version, and with each TorchCodec version from 0.8 on Linux x86_64.
 
-To run the tests locally, install the wheel with TorchCodec, torch and pytest, and run pytest from the repository:
+To run the tests locally, install the wheel with TorchCodec, torch, pytest and pkgconf, and run pytest from the repository:
 
 ```bash
 uv venv .venv-test
-uv pip install --python .venv-test torch torchcodec pytest dist/torchcodec_ffmpeg-*.whl
+uv pip install --python .venv-test torch torchcodec pytest pkgconf dist/torchcodec_ffmpeg-*.whl
 uv run --no-project --python .venv-test pytest
 ```
+
+`tests/test_native_build.py` builds a C program against the wheel with `cc` on Linux and macOS and with MSVC on Windows, and is skipped if the compiler is not found.
 
 The test assets in `tests/assets` are generated by `tests/assets/generate.sh`.
 

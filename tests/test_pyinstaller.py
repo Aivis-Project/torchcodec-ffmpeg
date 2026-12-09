@@ -141,6 +141,19 @@ def test_frozen_app_uses_bundled_ffmpeg(tmp_path: Path) -> None:
 
     app_dir = tmp_path / "dist" / "app"
     library_dir = (app_dir / "_internal" / "torchcodec_ffmpeg" / "lib").resolve()
+
+    # The files for building native code against the bundled libraries are left
+    # out of the app: the headers, the pkg-config files and the files only the
+    # linker reads (linker scripts, text-based stubs and import libraries)
+    assert not (library_dir.parent / "include").exists()
+    development_files = [
+        path.name
+        for path in Path(torchcodec_ffmpeg.get_library_dir()).iterdir()
+        if path.is_dir() or path.suffix in {".so", ".tbd", ".lib"}
+    ]
+    assert development_files
+    bundled = [name for name in development_files if (library_dir / name).exists()]
+    assert not bundled, bundled
     executable = app_dir / ("app.exe" if sys.platform == "win32" else "app")
     output = subprocess.run(
         [

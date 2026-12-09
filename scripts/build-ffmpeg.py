@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 
 import torchcodec_components
 from cibuildpkg import log_group, run
@@ -16,43 +17,152 @@ from pkg import *
 plat = platform.system()
 
 
-def pe_imports(path: str) -> list[str]:
-    """Return the names of the DLLs that a PE file (a .dll or .exe) imports."""
-    with open(path, "rb") as f:
-        data = f.read()
+class PEFile:
+    """The parts of a PE file (a .dll or .exe) that this script reads."""
 
-    pe = struct.unpack_from("<I", data, 0x3C)[0]
-    if data[pe : pe + 4] != b"PE\0\0":
-        raise ValueError(f"{path} is not a PE file")
-    num_sections, _, _, _, opt_size = struct.unpack_from("<HIIIH", data, pe + 6)
-    opt = pe + 24
-    # The data directories start at 96 in PE32 and 112 in PE32+. Entry 1 is
-    # the import table.
-    dirs = opt + (112 if struct.unpack_from("<H", data, opt)[0] == 0x20B else 96)
-    import_rva = struct.unpack_from("<I", data, dirs + 8)[0]
-    sections = [
-        struct.unpack_from("<8xIIII", data, opt + opt_size + 40 * i)
-        for i in range(num_sections)
-    ]
+    # Machine types in the COFF header, by the names lib.exe takes in /machine
+    MACHINES = {0x8664: "X64", 0xAA64: "ARM64"}
 
-    def offset(rva: int) -> int:
-        for virtual_size, start, raw_size, raw in sections:
+    def __init__(self, path: str) -> None:
+        with open(path, "rb") as f:
+            self.data = f.read()
+        self.path = path
+
+        pe = struct.unpack_from("<I", self.data, 0x3C)[0]
+        if self.data[pe : pe + 4] != b"PE\0\0":
+            raise ValueError(f"{path} is not a PE file")
+        self.machine, num_sections, _, _, _, opt_size = struct.unpack_from(
+            "<HHIIIH", self.data, pe + 4
+        )
+        opt = pe + 24
+        # The data directories start at 96 in PE32 and 112 in PE32+. Entry 0
+        # is the export table and entry 1 the import table.
+        is_pe32_plus = struct.unpack_from("<H", self.data, opt)[0] == 0x20B
+        dirs = opt + (112 if is_pe32_plus else 96)
+        self.export_rva = struct.unpack_from("<I", self.data, dirs)[0]
+        self.import_rva = struct.unpack_from("<I", self.data, dirs + 8)[0]
+        # (virtual size, RVA, raw size, raw offset, characteristics)
+        self.sections = [
+            struct.unpack_from("<8xIIII12xI", self.data, opt + opt_size + 40 * i)
+            for i in range(num_sections)
+        ]
+
+    def section(self, rva: int) -> tuple[int, int, int, int, int]:
+        for section in self.sections:
+            virtual_size, start, raw_size, _, _ = section
             if start <= rva < start + max(virtual_size, raw_size):
-                return rva - start + raw
-        raise ValueError(f"{path}: RVA {rva:#x} is in no section")
+                return section
+        raise ValueError(f"{self.path}: RVA {rva:#x} is in no section")
 
-    names = []
-    if import_rva == 0:
+    def offset(self, rva: int) -> int:
+        _, start, _, raw, _ = self.section(rva)
+        return rva - start + raw
+
+    def string(self, rva: int) -> str:
+        start = self.offset(rva)
+        return self.data[start : self.data.index(b"\0", start)].decode()
+
+    def imports(self) -> list[str]:
+        """Return the names of the DLLs that the file imports."""
+        names = []
+        if self.import_rva == 0:
+            return names
+        entry = self.offset(self.import_rva)
+        while True:
+            name_rva = struct.unpack_from("<I", self.data, entry + 12)[0]
+            if name_rva == 0:
+                break
+            names.append(self.string(name_rva))
+            entry += 20
         return names
-    entry = offset(import_rva)
-    while True:
-        name_rva = struct.unpack_from("<I", data, entry + 12)[0]
-        if name_rva == 0:
-            break
-        start = offset(name_rva)
-        names.append(data[start : data.index(b"\0", start)].decode())
-        entry += 20
-    return names
+
+    def exports(self) -> list[tuple[str, bool]]:
+        """Return the names that the file exports, and whether each is data.
+
+        An export is data, rather than a function, when it is not in an
+        executable section.
+        """
+        directory = self.offset(self.export_rva)
+        _, num_names, functions, names, ordinals = struct.unpack_from(
+            "<20xIIIII", self.data, directory
+        )
+        functions, names, ordinals = map(self.offset, (functions, names, ordinals))
+        exports = []
+        for i in range(num_names):
+            name_rva = struct.unpack_from("<I", self.data, names + 4 * i)[0]
+            ordinal = struct.unpack_from("<H", self.data, ordinals + 2 * i)[0]
+            rva = struct.unpack_from("<I", self.data, functions + 4 * ordinal)[0]
+            executable = self.section(rva)[4] & 0x20000000  # IMAGE_SCN_MEM_EXECUTE
+            exports.append((self.string(name_rva), not executable))
+        return exports
+
+
+def find_msvc_lib(machine: str) -> str:
+    """Find MSVC's lib.exe that runs on this machine and targets the given one.
+
+    vswhere is installed with Visual Studio at a fixed location, and finds the
+    MSVC toolset without the environment of a developer command prompt, which
+    would make Meson and CMake build the dependencies with cl instead of GCC.
+    """
+    vswhere = os.path.join(
+        os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+        "Microsoft Visual Studio",
+        "Installer",
+        "vswhere.exe",
+    )
+    # MSVC names its tool directories bin\Host<host>\<target>
+    host = "arm64" if platform.machine().lower() in {"arm64", "aarch64"} else "x64"
+    target = machine.lower()
+    found = subprocess.run(
+        [
+            vswhere,
+            "-latest",
+            "-products",
+            "*",
+            "-find",
+            f"VC\\Tools\\MSVC\\*\\bin\\Host{host}\\{target}\\lib.exe",
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    ).stdout.splitlines()
+    if not found:
+        raise RuntimeError(f"MSVC's lib.exe for {machine} on {host} not found")
+    # The newest toolset, when several are installed
+    return sorted(found)[-1]
+
+
+def write_import_library(dll: str, lib: str) -> None:
+    """Write the MSVC import library of a DLL, made by MSVC's lib.exe.
+
+    The import libraries made by FFmpeg's build with GNU dlltool, and libheif's
+    made by GNU ld, break programs linked with MSVC's default /OPT:REF, as
+    FFmpeg's documentation (doc/platform.texi) says. lib.exe writes the short
+    import format that MSVC's linker expects, which GNU ld reads too. The
+    module definition lists the exports of the DLL itself, so the import
+    library matches the DLL that is shipped.
+    """
+    pe = PEFile(dll)
+    machine = PEFile.MACHINES[pe.machine]
+    with tempfile.TemporaryDirectory() as tmp:
+        def_path = os.path.join(tmp, "exports.def")
+        with open(def_path, "w") as f:
+            f.write(f'LIBRARY "{os.path.basename(dll)}"\nEXPORTS\n')
+            for name, is_data in pe.exports():
+                f.write(f"    {name}{' DATA' if is_data else ''}\n")
+        # lib.exe also writes an export file next to the library, which is
+        # not shipped
+        out = os.path.join(tmp, os.path.basename(lib))
+        run(
+            [
+                find_msvc_lib(machine),
+                "/nologo",
+                f"/def:{def_path}",
+                f"/out:{out}",
+                f"/machine:{machine}",
+            ]
+        )
+        shutil.move(out, lib)
 
 
 def make_archive_deterministic(path: str) -> None:
@@ -383,22 +493,25 @@ def main():
         builder.build(package, for_builder=package.name == "nasm")
 
     if plat == "Windows":
-        # fix .lib files being installed in the wrong directory
+        # Write the MSVC import libraries of the DLLs that native code links
+        # against, as lib/avcodec.lib for avcodec-62.dll and lib/heif.lib for
+        # heif.dll. They replace the ones FFmpeg's build installs to bin with
+        # GNU dlltool, which are not shipped.
         for name in (
             "avcodec",
             "avdevice",
             "avfilter",
             "avformat",
             "avutil",
-            "postproc",
             "swresample",
             "swscale",
         ):
-            if os.path.exists(os.path.join(dest_dir, "bin", name + ".lib")):
-                shutil.move(
-                    os.path.join(dest_dir, "bin", name + ".lib"),
-                    os.path.join(dest_dir, "lib"),
-                )
+            (dll,) = glob.glob(os.path.join(dest_dir, "bin", f"{name}-[0-9]*.dll"))
+            write_import_library(dll, os.path.join(dest_dir, "lib", f"{name}.lib"))
+        write_import_library(
+            os.path.join(dest_dir, "bin", "heif.dll"),
+            os.path.join(dest_dir, "lib", "heif.lib"),
+        )
 
         # Copy the MinGW DLLs that the built DLLs load, and the ones those load.
         # Reading the imports keeps up with renames like MSYS2's zlib1.dll ->
@@ -420,7 +533,7 @@ def main():
             if name.lower().endswith(".dll")
         ]
         while todo:
-            for name in pe_imports(todo.pop()):
+            for name in PEFile(todo.pop()).imports():
                 key = name.lower()
                 if key in shipped or key not in mingw_dlls:
                     continue

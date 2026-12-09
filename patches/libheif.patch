@@ -1,0 +1,16 @@
+--- libheif-1.23.7.orig/libheif/CMakeLists.txt	2026-12-09 21:45:59.817302337 +0900
++++ libheif-1.23.7/libheif/CMakeLists.txt	2026-12-09 21:46:00.086308335 +0900
+@@ -233,6 +233,13 @@
+ 	    LINK_FLAGS "-Wl,-compatibility_version,${MACOS_COMPATIBLE_VERSION}")
+ endif ()
+ 
++# TorchCodec loads libheif as heif.dll, the name of its MSVC build. Name the
++# MinGW DLL heif.dll too, instead of libheif.dll, so that its import library
++# refers to heif.dll.
++if (MINGW)
++    set_target_properties(heif PROPERTIES PREFIX "")
++endif ()
++
+ if (BUILD_FRAMEWORK) 
+   set_target_properties(heif PROPERTIES
+     FRAMEWORK TRUE

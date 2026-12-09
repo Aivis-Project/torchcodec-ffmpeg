@@ -7,6 +7,10 @@ Call install() before importing TorchCodec:
     torchcodec_ffmpeg.install()
 
     from torchcodec.decoders import VideoDecoder
+
+Native code can also be built against the bundled libraries, with the headers
+in get_include_dir(), the libraries in get_library_dir() and the pkg-config
+files in get_pkgconfig_dir().
 """
 
 import ctypes
@@ -20,10 +24,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from types import ModuleType
 
-__all__ = ["install"]
+__all__ = ["get_include_dir", "get_library_dir", "get_pkgconfig_dir", "install"]
 
 # The bundled FFmpeg, libheif and their dependencies, with the file names they
-# were built with
+# were built with, and the files for linking against FFmpeg and libheif
 LIBRARY_DIR = Path(__file__).parent / "lib"
 
 # The libraries TorchCodec links against, dependencies first: FFmpeg's, and
@@ -44,6 +48,47 @@ _FFMPEG_MAJOR_VERSION = 8
 
 # Keeps the loaded libraries (and on Windows the DLL directory) alive
 _loaded: list[object] = []
+
+
+def get_include_dir() -> str:
+    """Return the directory of the headers of the bundled FFmpeg and libheif.
+
+    It holds libavcodec/avcodec.h, libheif/heif.h and so on, so that native code
+    includes them as usual (#include <libavcodec/avcodec.h>).
+
+    Returns:
+        str: The absolute path of the directory.
+    """
+    return str(Path(__file__).parent / "include")
+
+
+def get_library_dir() -> str:
+    """Return the directory of the bundled FFmpeg and libheif libraries.
+
+    Passing it to the linker (-L on Linux and macOS, /LIBPATH on Windows with
+    MSVC) lets native code link against them by name: -lavcodec, or avcodec.lib
+    with MSVC. The resulting binary loads them by the names TorchCodec does
+    (libavcodec.so.62, @rpath/libavcodec.62.dylib, avcodec-62.dll), so it finds
+    them once install() has been called.
+
+    Returns:
+        str: The absolute path of the directory.
+    """
+    return str(LIBRARY_DIR)
+
+
+def get_pkgconfig_dir() -> str:
+    """Return the directory of the pkg-config files of FFmpeg and libheif.
+
+    Adding it to PKG_CONFIG_PATH lets pkg-config, and build systems that use it
+    such as Meson and CMake, find libavcodec, libavformat, libheif and the
+    other bundled libraries. The files describe their own location, so they
+    work wherever the package is installed.
+
+    Returns:
+        str: The absolute path of the directory.
+    """
+    return str(LIBRARY_DIR / "pkgconfig")
 
 
 def _library_path(name: str) -> Path:
