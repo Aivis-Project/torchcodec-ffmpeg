@@ -35,6 +35,12 @@ gnutls_group = [
         sha256="5b0ecd46cbf225375f20ab4056197e66a7ac590e2684c069af407ae3383c9d81",
     ),
     Package(
+        name="libtasn1",
+        source_url="https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz",
+        sha256="1d8a444a223cc5464240777346e125de51d8e6abf0b8bac742ac84609167dc87",
+        build_arguments=["--disable-doc"],
+    ),
+    Package(
         name="nettle",
         source_url="https://ftp.gnu.org/gnu/nettle/nettle-4.0.tar.gz",
         sha256="3addbc00da01846b232fb3bc453538ea5468da43033f21bb345cb1e9073f5094",
@@ -43,9 +49,9 @@ gnutls_group = [
     ),
     Package(
         name="gnutls",
-        source_url="https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.13.tar.xz",
-        sha256="ffed8ec1bf09c2426d4f14aae377de4753b53e537d685e604e99a8b16ca9c97e",
-        requires=["nettle", "unistring"],
+        source_url="https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz",
+        sha256="7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a",
+        requires=["libtasn1", "nettle", "unistring"],
         build_arguments=[
             "--disable-cxx",
             "--disable-doc",
@@ -54,7 +60,6 @@ gnutls_group = [
             "--disable-nls",
             "--disable-tests",
             "--disable-tools",
-            "--with-included-libtasn1",
             "--without-p11-kit",
         ],
     ),
@@ -76,8 +81,8 @@ codec_group = [
     ),
     Package(
         name="dav1d",
-        source_url="https://code.videolan.org/videolan/dav1d/-/archive/1.5.4/dav1d-1.5.4.tar.bz2",
-        sha256="2abfb0c89212e6e4733a54e0ae509ec00a5b845a6360946f918806e14aedb011",
+        source_url="https://code.videolan.org/videolan/dav1d/-/archive/1.5.5/dav1d-1.5.5.tar.bz2",
+        sha256="afc5378daba30eafd11d7b4f0ec863270d7b175f38393a2e1e0ff76f3a45c8b9",
         requires=["nasm"],
         build_system="meson",
         build_arguments=["-Denable_tests=false"],
@@ -135,8 +140,8 @@ codec_group = [
     ),
     Package(
         name="x264",
-        source_url="https://code.videolan.org/videolan/x264/-/archive/b35605ace3ddf7c1a5d67a2eb553f034aef41d55/x264-b35605ace3ddf7c1a5d67a2eb553f034aef41d55.tar.bz2",
-        sha256="6eeb82934e69fd51e043bd8c5b0d152839638d1ce7aa4eea65a3fedcf83ff224",
+        source_url="https://code.videolan.org/videolan/x264/-/archive/0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee/x264-0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee.tar.bz2",
+        sha256="f05c59f2e83d494c36307025dca2d3afc6b4d185f3a3453d06cc4fecd7094057",
         # assembly contains textrels which are not supported by musl
         build_arguments=(
             "--disable-cli --disable-lsmash --disable-swscale --disable-ffms --disable-opencl --enable-strip" + (" --disable-asm" if is_musllinux else "")
@@ -178,8 +183,8 @@ ass_group = [
     ),
     Package(
         name="harfbuzz",
-        source_url="https://github.com/harfbuzz/harfbuzz/releases/download/15.1.0/harfbuzz-15.1.0.tar.xz",
-        sha256="0fc7c565443a5f4be7da65ac5ee5bd737d9b158dc908708b7689a0a5796b0c8d",
+        source_url="https://github.com/harfbuzz/harfbuzz/releases/download/15.2.0/harfbuzz-15.2.0.tar.xz",
+        sha256="e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb",
         build_system="meson",
         build_arguments=[
             "--auto-features=disabled",
@@ -196,8 +201,8 @@ ass_group = [
     ),
     Package(
         name="libunibreak",
-        source_url="https://github.com/adah1972/libunibreak/releases/download/libunibreak_8_0/libunibreak-8.0.tar.gz",
-        sha256="9c4fad6e517338a098373acc9f35579ae2c325e6446666fb9ac2666ba15ceba4",
+        source_url="https://github.com/adah1972/libunibreak/releases/download/libunibreak_8_0_1/libunibreak-8.0.1.tar.gz",
+        sha256="ac0dcc96c395bc86ff7f86f6b91d8b45bc8c39db775f3f1e73f947a11520737b",
     ),
     Package(
         name="libass",
@@ -263,8 +268,8 @@ nasm_package = Package(
 ffmpeg_package = Package(
     name="ffmpeg",
     # torchcodec-ffmpeg: TorchCodec 0.15 and older load FFmpeg up to 8
-    # source_url="https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
-    # sha256="8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e",
+    # source_url="https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+    # sha256="1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433",
     source_url="https://ffmpeg.org/releases/ffmpeg-8.1.3.tar.xz",
     sha256="7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3",
 )
