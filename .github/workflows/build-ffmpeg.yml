@@ -214,6 +214,8 @@ jobs:
           - { torchcodec: "0.16.0", torch: "2.15.0" }
           - { torchcodec: "0.17.0", torch: "2.11.0" }
           - { torchcodec: "0.17.0", torch: "2.15.0" }
+          - { torchcodec: "1.0.0", torch: "2.11.0" }
+          - { torchcodec: "1.0.0", torch: "2.15.0" }
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3

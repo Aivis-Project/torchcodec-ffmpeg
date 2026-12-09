@@ -116,9 +116,10 @@ FFmpeg keeps its ABI within a major version, so the extension keeps working with
 | 0.8, 0.9 | 2.9 | torch 2.9.1 |
 | 0.10 | 2.10 | torch 2.10.0 |
 | 0.11 | 2.11 | torch 2.11.0 |
-| 0.12 to 0.17 | 2.11 and later | torch 2.11.0 and 2.15.0 |
+| 0.12 to 0.17, 1.0 | 2.11 and later | torch 2.11.0 and 2.15.0 |
 
-CI tests every row above on Linux x86_64, and the latest TorchCodec on every platform and Python version.
+CI tests every row above on Linux x86_64, and the latest TorchCodec on every platform and Python version.  
+TorchCodec 1.0 requires Python 3.11 or later, so Python 3.10 gets TorchCodec 0.17, the last release that supports it, and CI tests that one there.
 
 **torchcodec-ffmpeg ships FFmpeg 8.x, and will keep doing so for the foreseeable future.**  
 TorchCodec 0.15 and older can load FFmpeg 4 to 8 only, and only TorchCodec 0.16 and later can load FFmpeg 9.  
