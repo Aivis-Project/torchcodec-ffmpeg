@@ -1,7 +1,7 @@
 [project]
 name = "torchcodec-ffmpeg"
 # The FFmpeg version built by scripts/pkg.py
-version = "8.1.4"
+version = "8.1.4-post1"
 description = "FFmpeg shared libraries for TorchCodec, installable with pip and uv"
 readme = "README.md"
 requires-python = ">=3.10"

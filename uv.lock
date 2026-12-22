@@ -329,7 +329,7 @@ wheels = [
 
 [[package]]
 name = "torchcodec-ffmpeg"
-version = "8.1.4"
+version = "8.1.4.post1"
 source = { virtual = "." }
 
 [package.dev-dependencies]
