@@ -266,6 +266,7 @@ The main differences are:
 
 - FFmpeg 8 instead of 9, so that TorchCodec 0.15 and older can load it
 - `setup.py` builds the torchcodec-ffmpeg wheel instead of a dummy extension, and the wheel is not repaired with `auditwheel`, `delocate` or `delvewheel`
+- [LAME](https://lame.sourceforge.io/) 4.0 instead of its fork bwlame, because it encodes speech to MP3 faster and at higher quality
 - x265 with 8-bit support only
 - builds only for the platforms TorchCodec publishes wheels for
 

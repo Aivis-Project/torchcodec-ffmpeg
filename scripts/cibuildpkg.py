@@ -224,6 +224,11 @@ class Builder:
             "--prefix=" + self._mangle_path(prefix),
         ]
 
+        if package.name == "lame":
+            # torchcodec-ffmpeg: LAME's configure adds its optimization flags only
+            # if CFLAGS is unset, and CFLAGS is set on macOS
+            prepend_env(env, "CFLAGS", "-O3 -fomit-frame-pointer -ffast-math")
+
         if package.name == "x264":
             if platform.system() == "Windows" and platform.machine().lower() in {"arm64", "aarch64"}:
                 # Specify host to ensure correct resource compiler target

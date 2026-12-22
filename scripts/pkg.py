@@ -67,11 +67,26 @@ gnutls_group = [
 
 codec_group = [
     Package(
-        name="bwlame",
-        source_url="https://github.com/basswood-io/bwlame/archive/refs/tags/v4.1.0.tar.gz",
-        source_filename="bwlame-4.1.0.tar.gz",
-        sha256="f07647a8db7cf511cb6a82e69483bc3c1ad87355995a74193801029c368cb45c",
-        build_system="make",
+        # torchcodec-ffmpeg: LAME instead of its fork bwlame. For CBR mono speech,
+        # both bwlame 4.1.0 and LAME 4.1 are slower than LAME 4.0 and score clearly
+        # lower on ViSQOL. For music, LAME 4.1 is faster, and the scores are close
+        # name="bwlame",
+        # source_url="https://github.com/basswood-io/bwlame/archive/refs/tags/v4.1.0.tar.gz",
+        # source_filename="bwlame-4.1.0.tar.gz",
+        # sha256="f07647a8db7cf511cb6a82e69483bc3c1ad87355995a74193801029c368cb45c",
+        # build_system="make",
+        name="lame",
+        source_url="https://downloads.sourceforge.net/project/lame/lame/4.0/lame-4.0.tar.gz",
+        sha256="3df5124d5ad3a98312ffd7ba6a9b36230e4f8a3e66d3ce0f425e336c32d216eb",
+        build_arguments=[
+            # Link the encoder into libavcodec. The decoder needs libmpg123, and
+            # FFmpeg decodes MP3 by itself
+            "--disable-shared",
+            "--enable-static",
+            "--with-pic",
+            "--disable-decoder",
+            "--disable-frontend",
+        ],
     ),
     Package(
         name="opus",
