@@ -370,3 +370,26 @@ jobs:
           packages-dir: ./wheelhouse
           skip-existing: true
           password: ${{ secrets.PYPI_API_TOKEN }}
+
+  # torchcodec-ffmpeg: publish a GitHub release for the tag once its wheels are
+  # on PyPI. GitHub reads v8.1.4-post1 as a pre-release of v8.1.4, so the release
+  # to compare with and the latest release are given explicitly
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish-wheels
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          previous_tag=$(gh release view --json tagName --jq .tagName)
+          # The release exists already if this workflow is run again
+          if [ "$previous_tag" != "$TAG" ]; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --latest \
+              --generate-notes --notes-start-tag "$previous_tag"
+          fi
