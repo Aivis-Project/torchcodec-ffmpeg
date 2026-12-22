@@ -69,7 +69,7 @@ Do not rebase onto upstream, squash its commits or copy its changes by hand.
    git log --reverse --stat HEAD..upstream/master
    ```
 
-   `--no-tags` keeps upstream's tags, which mark the builds for PyAV, out of the repository.  
+   `--no-tags` avoids adding more of upstream's tags to the ones this repository already has.  
    Upstream may also maintain a branch for FFmpeg 8 (such as `upstream/release/8.1`). Read it as a reference for patches that FFmpeg 8 needs, but merge `upstream/master`.
 
 2. Merge, and let Git write the commit message.
@@ -141,7 +141,9 @@ The version is the version of the bundled FFmpeg.
 | A new FFmpeg version | `8.1.4` | `v8.1.4` | `8.1.4` |
 | Anything else (another library, a patch, packaging) | `8.1.4-post1` | `v8.1.4-post1` | `8.1.4.post1` |
 
-Write `-postN` in `pyproject.toml` and in the tag. PyPI normalizes it to `.postN` by itself.  
+A tag is `v` followed by `version` as written in `pyproject.toml`. The tags are lightweight.  
+Write `-postN` in `pyproject.toml` and in the tag, not `.postN`. PyPI normalizes it by itself.  
+Tags without `v`, such as `8.1.3-1` and `9.1-2`, are upstream's. They mark the FFmpeg builds that PyAV downloads, not our releases, and do not start a release here.  
 A version on PyPI cannot be replaced. If a release is broken, yank it and release the next `-postN`.
 
 ### Steps
